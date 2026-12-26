@@ -19,6 +19,26 @@ from psycopg.rows import dict_row
 CONNECT_TIMEOUT_SECONDS = 10
 
 PostStatus = Literal["pending", "approved", "rejected", "published"]
+ReviewStatus = Literal["approved", "rejected"]
+
+# Review decisions each status may move to. 'published' is set only by
+# mark_post_published(), after LinkedIn confirms the post.
+REVIEW_TRANSITIONS: dict[str, frozenset[str]] = {
+    "pending": frozenset({"approved", "rejected"}),
+    "approved": frozenset({"rejected"}),
+    "rejected": frozenset(),
+    "published": frozenset(),
+}
+
+_POST_COLUMNS = "id, pillar_id, topic, draft_text, status, published_at, created_at"
+
+
+class PostNotFoundError(LookupError):
+    """Raised when no linkedin_posts row has the requested id."""
+
+
+class InvalidStatusTransitionError(ValueError):
+    """Raised when a post cannot move from its current status to the requested one."""
 
 
 @dataclass(frozen=True)
@@ -181,3 +201,46 @@ def mark_post_published(post_id: int) -> bool:
             (post_id,),
         ).fetchone()
     return row is not None
+
+
+def set_review_status(post_id: int, new_status: ReviewStatus) -> LinkedInPost:
+    """Record a review decision and return the updated post.
+
+    Allowed moves are listed in ``REVIEW_TRANSITIONS``. Setting the status a
+    post already has changes nothing, so a repeated approval is harmless.
+    Raises ``PostNotFoundError`` or ``InvalidStatusTransitionError``.
+    """
+    if new_status not in ("approved", "rejected"):
+        raise ValueError("new_status must be 'approved' or 'rejected'.")
+    with connect() as conn:
+        # Lock the row so a concurrent publish or review cannot interleave.
+        row = conn.execute(
+            f"select {_POST_COLUMNS} from linkedin_posts where id = %s for update",
+            (post_id,),
+        ).fetchone()
+        if row is None:
+            raise PostNotFoundError(f"No linkedin_posts row with id {post_id}.")
+        current = row["status"]
+        if current == new_status:
+            return LinkedInPost(**row)
+        if new_status not in REVIEW_TRANSITIONS.get(current, frozenset()):
+            raise InvalidStatusTransitionError(
+                f"Post {post_id} is {current!r} and cannot be set to {new_status!r}."
+            )
+        updated = conn.execute(
+            f"update linkedin_posts set status = %s where id = %s returning {_POST_COLUMNS}",
+            (new_status, post_id),
+        ).fetchone()
+    if updated is None:
+        raise RuntimeError("Status update did not return the row.")
+    return LinkedInPost(**updated)
+
+
+def approve_post(post_id: int) -> LinkedInPost:
+    """Mark a pending post as approved so post_to_linkedin.py may publish it."""
+    return set_review_status(post_id, "approved")
+
+
+def reject_post(post_id: int) -> LinkedInPost:
+    """Mark a pending or approved post as rejected so it is never published."""
+    return set_review_status(post_id, "rejected")
