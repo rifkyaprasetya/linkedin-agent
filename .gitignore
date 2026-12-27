@@ -24,6 +24,9 @@ drafts/*.png
 drafts/*.jpg
 drafts/*.jpeg
 drafts/*.json
+drafts/*.txt
+drafts/*.tmp
+drafts/samples/
 !drafts/.gitkeep
 
 # Local logs & SQLite databases

@@ -1,7 +1,7 @@
 """Read-only smoke test for the LinkedIn agent's PostgreSQL connection.
 
 Run from PowerShell:
-    .\\.venv\\Scripts\\python.exe test_db.py
+    .\\.venv\\Scripts\\python.exe check_db.py
 """
 
 from __future__ import annotations

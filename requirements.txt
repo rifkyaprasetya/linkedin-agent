@@ -1,0 +1,9 @@
+# Runtime
+psycopg[binary]>=3.3
+python-dotenv>=1.2
+requests>=2.32
+Pillow>=11.0
+numpy>=2.0
+
+# Offline tests (tests/)
+pytest>=8.0
