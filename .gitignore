@@ -1,0 +1,45 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment variables & secrets (keep secrets in %LOCALAPPDATA%\hermes\.env)
+.env
+.env.*
+*.pem
+*.key
+
+# Generated draft visuals & temporary specs
+drafts/*.png
+drafts/*.jpg
+drafts/*.jpeg
+drafts/*.json
+drafts/*.txt
+drafts/*.tmp
+drafts/samples/
+!drafts/.gitkeep
+
+# Local logs & SQLite databases
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# IDE & OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Personal Claude Code settings
+.claude/settings.local.json
