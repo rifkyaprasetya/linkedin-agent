@@ -9,7 +9,8 @@ from pathlib import Path
 # Before any project module is imported: point config at an env file that does
 # not exist, and drop credentials inherited from the shell, so nothing real loads.
 os.environ["HERMES_ENV_FILE"] = str(Path(__file__).parent / "no-such-file.env")
-for _name in ("DATABASE_URL", "LINKEDIN_ACCESS_TOKEN", "LINKEDIN_AUTHOR_URN", "LINKEDIN_API_VERSION"):
+for _name in ("DATABASE_URL", "LINKEDIN_ACCESS_TOKEN", "LINKEDIN_AUTHOR_URN", "LINKEDIN_API_VERSION",
+              "LINKEDIN_PUBLISHING_ENABLED"):
     os.environ.pop(_name, None)
 
 import pytest  # noqa: E402

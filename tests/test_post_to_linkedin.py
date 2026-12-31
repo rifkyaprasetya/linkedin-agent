@@ -48,6 +48,7 @@ def no_sleep(monkeypatch):
 
 @pytest.fixture
 def creds(monkeypatch):
+    monkeypatch.setenv(ptl.PUBLISHING_SWITCH, "true")
     monkeypatch.setenv("LINKEDIN_ACCESS_TOKEN", "test-token")
     monkeypatch.setenv("LINKEDIN_AUTHOR_URN", AUTHOR)
 
@@ -134,8 +135,36 @@ class TestCli:
         code, out = run("--text", good_draft)
         assert code == 0 and out["mode"] == "dry_run"
         assert out["credentials"] == {"LINKEDIN_ACCESS_TOKEN": False, "LINKEDIN_AUTHOR_URN": False}
+        assert out["publishing_enabled"] is False
+
+    @pytest.mark.parametrize("value", [None, "", "false", "0", "yes", "TRUE "])
+    def test_publish_is_locked_unless_the_switch_is_exactly_true(self, run, monkeypatch, creds,
+                                                                 good_draft, value):
+        if value is None:
+            monkeypatch.delenv(ptl.PUBLISHING_SWITCH)
+        else:
+            monkeypatch.setenv(ptl.PUBLISHING_SWITCH, value)
+        monkeypatch.setattr(ptl, "get_post", lambda _id: make_post(3, good_draft, "approved"))
+        marked: list[int] = []
+        monkeypatch.setattr(ptl, "mark_post_published", lambda pid: marked.append(pid) or True)
+        code, out = run("--post-id", "3", "--publish")  # the offline fixture fails any HTTP call
+        assert code == 1 and out["error_type"] == "PublishingLocked"
+        assert "LINKEDIN_PUBLISHING_ENABLED" in out["error"] and marked == []
+        assert ptl.read_publish_record(3) is None
+
+    def test_switch_accepts_true_in_any_case(self, monkeypatch):
+        monkeypatch.setenv(ptl.PUBLISHING_SWITCH, "True")
+        assert ptl.publishing_enabled() is True
+
+    def test_check_auth_works_while_locked(self, run, monkeypatch, creds):
+        monkeypatch.delenv(ptl.PUBLISHING_SWITCH)
+        session = FakeSession([("GET", "userinfo", FakeResponse(200, {"sub": AUTHOR.rsplit(":", 1)[1]}))])
+        monkeypatch.setattr(ptl.requests, "Session", lambda: session)
+        code, out = run("--check-auth")
+        assert code == 0 and out["mode"] == "check_auth"
 
     def test_publish_without_a_token_fails_before_any_request(self, run, monkeypatch, good_draft):
+        monkeypatch.setenv(ptl.PUBLISHING_SWITCH, "true")
         monkeypatch.setattr(ptl, "get_post", lambda _id: make_post(3, good_draft, "approved"))
         code, out = run("--post-id", "3", "--publish")
         assert code == 1 and "LINKEDIN_ACCESS_TOKEN is not set" in out["error"]

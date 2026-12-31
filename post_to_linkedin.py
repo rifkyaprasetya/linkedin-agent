@@ -2,6 +2,9 @@
 
 Safety:
 - Dry run by default: nothing is sent to LinkedIn unless ``--publish`` is passed.
+- Publishing lock: ``--publish`` refuses to run unless the env file sets
+  ``LINKEDIN_PUBLISHING_ENABLED=true``. Only the user sets it; it keeps a trial
+  week safe whatever an agent runs. ``--check-auth`` and dry runs still work.
 - With ``--post-id`` only rows with status ``'approved'`` are published, and
   only with their saved text (``--text`` cannot override an approved draft).
 - The token is verified before anything is uploaded.
@@ -53,6 +56,7 @@ DEFAULT_LINKEDIN_API_VERSION = "202601"
 MAX_COMMENTARY_LENGTH = 3000
 REQUEST_TIMEOUT_SECONDS = 30
 PUBLISHABLE_STATUS = "approved"
+PUBLISHING_SWITCH = "LINKEDIN_PUBLISHING_ENABLED"
 
 # Retries for transient LinkedIn errors. Creating the post is retried only on
 # 429 (the request was not processed), never on 5xx, to avoid duplicate posts.
@@ -73,6 +77,23 @@ _HASHTAG_RE = re.compile(r"(?<![\w#])#([^\W_][\w]*)")
 
 class PublishError(RuntimeError):
     """A publishing step failed; the message says which and what to do."""
+
+
+class PublishingLocked(PublishError):
+    """``--publish`` was refused because the publishing switch is off."""
+
+
+def publishing_enabled() -> bool:
+    """True only when the env file sets ``LINKEDIN_PUBLISHING_ENABLED=true``."""
+    return os.environ.get(PUBLISHING_SWITCH, "").lower() == "true"
+
+
+def require_publishing_enabled() -> None:
+    if not publishing_enabled():
+        raise PublishingLocked(
+            f"Publishing is locked: {PUBLISHING_SWITCH} is not true in the Hermes env file. "
+            "Nothing was sent to LinkedIn. Only the user can turn publishing on."
+        )
 
 
 @dataclass
@@ -483,6 +504,7 @@ def _emit(result: dict[str, Any], as_json: bool) -> None:
             print(result["sent_as"])
         creds = ", ".join(f"{k}={'set' if v else 'MISSING'}" for k, v in result["credentials"].items())
         print(f"\nCredentials: {creds}")
+        print(f"Publishing : {'enabled' if result['publishing_enabled'] else 'LOCKED'}")
     elif mode == "check_auth":
         print("LinkedIn auth OK: token is valid and matches LINKEDIN_AUTHOR_URN.")
     elif mode == "sync_db":
@@ -495,6 +517,7 @@ def _emit(result: dict[str, Any], as_json: bool) -> None:
 
 def _publish(args: argparse.Namespace, post: LinkedInPost | None, commentary: str,
              image_path: Path | None) -> dict[str, Any]:
+    require_publishing_enabled()
     validate_publishable(post)
     warnings = [] if args.skip_quality_check else validate_quality(commentary)
     if post is not None:
@@ -610,6 +633,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         warnings.append(f"post {post.id} has status {post.status!r}; --publish would refuse it.")
     if post is not None and read_publish_record(post.id) is not None:
         warnings.append(f"post {post.id} has a publish record; --publish would refuse it.")
+    if not publishing_enabled():
+        warnings.append(f"publishing is locked ({PUBLISHING_SWITCH} is not true); --publish would refuse.")
     report = check_draft(commentary)
     warnings += [f"quality: {e}" for e in report.errors]
     return {
@@ -623,6 +648,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "commentary": commentary,
         "sent_as": escape_commentary(commentary),
         "credentials": _credential_status(),
+        "publishing_enabled": publishing_enabled(),
         "warnings": warnings,
     }
 

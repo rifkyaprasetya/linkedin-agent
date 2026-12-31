@@ -61,7 +61,11 @@ Secrets are read from `%LOCALAPPDATA%\hermes\.env`, or from the file named in `H
 DATABASE_URL=postgresql://...?sslmode=require
 LINKEDIN_ACCESS_TOKEN=...
 LINKEDIN_AUTHOR_URN=urn:li:person:<sub>
+# LINKEDIN_PUBLISHING_ENABLED=true   # publishing lock: leave unset during the trial
 ```
+
+> [!IMPORTANT]
+> `post_to_linkedin.py --publish` refuses to run unless `LINKEDIN_PUBLISHING_ENABLED=true` is set. Only you set it, so an approval in Telegram cannot post anything until you switch publishing on.
 
 > [!CAUTION]
 > Never commit this file or print its values. The repository's `.gitignore` already excludes `.env` files.
@@ -158,6 +162,7 @@ Drafting, quality checks, images, the Telegram review loop and pillar proposals 
 Still to do:
 
 - [ ] Replace the LinkedIn token and verify it with `--check-auth`
+- [ ] After the trial, set `LINKEDIN_PUBLISHING_ENABLED=true` in the Hermes `.env`: until then `--publish` refuses to run
 - [x] Publishing hardening: escaping, UTF-8 output, approved-text only, auth check first, image readiness, retries, duplicate-post guard, `--json`
 - [ ] First live publish: confirm the escaping and API version `202601` against LinkedIn (set `LINKEDIN_API_VERSION` if it was retired)
 - [ ] Scheduled drafts with `hermes cron`, delivered to Telegram for approval
